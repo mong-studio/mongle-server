@@ -7,7 +7,8 @@
 - 브라우저는 내부 서비스 토큰을 알면 안 된다.
 - 프론트엔드가 호출하는 Django API는 `Authorization: Bearer {access_token}` 기반으로 인증한다.
 - Django가 AI 서버를 호출할 때는 내부 헤더를 붙인다.
-- AI 공통 규칙상 내부 API는 `X-Internal-Service-Token`을 검증해야 한다.
+- AI 내부 인증은 **`X-API-Key` 단독**이다 (mongle-ai `require_api_key`, ADR 0005). 과거 문서의
+  `X-Internal-Service-Token`은 AI가 읽지 않는 헤더였고 2026-07-09 코드에서도 제거됐다.
 - DB 저장은 Django가 담당한다.
 
 ## 공통 헤더
@@ -25,9 +26,9 @@
 
 | Header | 설명 |
 | --- | --- |
-| `X-Internal-Service-Token` | 내부 서비스 토큰 |
-| `X-API-Key` | 기존 AI 구현 호환용 API key |
+| `X-API-Key` | AI 내부 인증 (`MONGLE_API_KEY`) — 유일한 인증 헤더 |
 | `X-Request-Id` | 요청 추적 ID |
+| `User-Agent: mongle-server/1.0` | RunPod 프록시(Cloudflare)의 기본 urllib UA 차단(1010) 우회 |
 | `Content-Type: application/json` | JSON 요청 |
 
 ## TODO 플래너 흐름
@@ -41,7 +42,6 @@ mongle-web
 
 mongle-server
   POST {MONGLE_AI_API_BASE}/v1/todo/chat
-    X-Internal-Service-Token: {MONGLE_AI_API_KEY}
     X-API-Key: {MONGLE_AI_API_KEY}
 
 mongle-ai
@@ -53,7 +53,6 @@ mongle-web
 
 mongle-server
   GET {MONGLE_AI_API_BASE}/v1/todo/chat/{job_id}
-    X-Internal-Service-Token: {MONGLE_AI_API_KEY}
     X-API-Key: {MONGLE_AI_API_KEY}
 
 mongle-ai
@@ -75,7 +74,6 @@ mongle-server
 
 mongle-ai
   POST /v1/quest/generate
-    X-Internal-Service-Token: {MONGLE_AI_API_KEY}
     X-API-Key: {MONGLE_AI_API_KEY}
 ```
 
@@ -88,20 +86,12 @@ mongle-ai
 | `due_date == 오늘` | `Todo` |
 | `due_date != 오늘` | `Schedule` |
 
-### 3. AI 내부 commit
+### 3. (제거됨) AI 내부 commit — `/todos/commit/`
 
-```text
-internal caller
-  POST /api/v1/todos/commit/
-    X-Internal-Service-Token: {MONGLE_AI_API_KEY}
-
-mongle-server
-  내부 토큰 검증 후 Todo/Schedule 저장
-```
-
-`/todos/commit/`은 AI/internal 계약을 위해 남겨둔 endpoint다. 프론트에서 직접 호출하지 않는다.
-
-현재 Django 구현에서는 인증 사용자 없이 내부 토큰만으로 들어오면 `demo@mongle.local` 사용자로 저장하는 fallback이 있다. 실제 사용자별 AI callback 저장을 사용하려면 요청 payload에 `user_id`를 포함하거나 `thread_id -> user` 매핑을 통해 저장 대상을 명확히 해야 한다.
+과거 문서는 AI/internal이 `POST /api/v1/todos/commit/`로 저장을 콜백하는 계약을 기술했으나,
+**이 라우트는 현재 존재하지 않는다** (`apps/todos/urls.py`에 없음 — 미정의 뷰와 함께 제거됨).
+저장은 전부 브라우저 인증 경로(`/todos/planner-confirm/`, `/todos/confirm/`)로 이뤄진다.
+AI의 `/v1/todo/commit`은 별개 엔드포인트이며 Django가 현재 호출하지 않는다(아래 표 참조).
 
 ## TODO 관련 endpoint 구분
 
@@ -112,7 +102,6 @@ mongle-server
 | `GET /api/v1/todos/chat/{job_id}/` | Web | `Authorization` | 멀티턴 플래너 대화 job 상태/결과 조회 |
 | `POST /api/v1/todos/planner-confirm/` | Web | `Authorization` | 플래너 후보를 현재 사용자 Todo/Schedule로 저장 |
 | `POST /api/v1/todos/confirm/` | Web | `Authorization` | 일반 TODO 후보 확정 저장 |
-| `POST /api/v1/todos/commit/` | Internal/AI | `X-Internal-Service-Token` | 내부 commit 계약 |
 
 ## AI 서버 endpoint 구분
 
@@ -126,7 +115,6 @@ mongle-server
 
 ## 주의사항
 
-- `/todos/commit/`과 AI의 `/v1/todo/commit`은 이름이 비슷하지만 호출 방향과 책임을 반드시 확인해야 한다.
-- 프론트는 `/todos/commit/`을 직접 호출하지 않고 `/todos/planner-confirm/`을 사용한다.
-- AI 공통 규칙의 primary 내부 인증 헤더는 `X-Internal-Service-Token`이다.
-- 기존 구현 호환을 위해 Django `TodoAIClient`는 `X-API-Key`도 함께 보낸다.
+- Django `/todos/commit/` 라우트는 제거됐다. AI의 `/v1/todo/commit`과 혼동하지 말 것(후자도 현재 Django가 호출하지 않음).
+- 저장은 `/todos/planner-confirm/`(플래너) 또는 `/todos/confirm/`(일반)을 사용한다.
+- AI 내부 인증 헤더는 `X-API-Key` 하나다. `X-Internal-Service-Token`은 AI가 읽지 않아 2026-07-09 코드·문서에서 제거됐다.
