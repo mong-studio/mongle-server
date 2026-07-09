@@ -5,6 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Read the shared project context first:
 
 - `docs/setup-guide.md`
+- 크로스레포(웹↔서버↔AI) API 계약·ADR은 `../docs/` 참조 — 진입점 `../CLAUDE.md`
 
 ## Project Overview
 
