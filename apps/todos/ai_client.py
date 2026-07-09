@@ -154,7 +154,6 @@ class TodoAIClient:
         }
         if self.api_key:
             headers["X-API-Key"] = self.api_key
-            headers["X-Internal-Service-Token"] = self.api_key
 
         try:
             response = httpx.request(

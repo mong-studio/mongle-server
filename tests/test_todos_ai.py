@@ -467,7 +467,7 @@ def test_todo_ai_client_request_uses_httpx_with_internal_headers() -> None:
     assert kwargs["json"] == {"hello": "world"}
     assert kwargs["timeout"] == 7
     assert kwargs["headers"]["X-API-Key"] == "token"
-    assert kwargs["headers"]["X-Internal-Service-Token"] == "token"
+    assert "X-Internal-Service-Token" not in kwargs["headers"]
 
 
 def test_todo_ai_client_request_maps_http_status_errors() -> None:
